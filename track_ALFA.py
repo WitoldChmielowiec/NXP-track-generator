@@ -14,7 +14,6 @@ class Piece:
         self.rotation = rotation
         self.xsize = xsize
         self.ysize = ysize
-        
 
         if rotation not in [0, 90, 180, 270]:
             print("invalid rotation = ", rotation)
@@ -22,7 +21,7 @@ class Piece:
 
 
 class Straight(Piece):
-    def __init__(self, xpos, ypos, rotation, xsize = 50, ysize = 200):
+    def __init__(self, xpos, ypos, rotation, xsize=50, ysize=200):
         super().__init__(xpos, ypos, rotation, xsize, ysize)
 
     def draw(self):
@@ -37,27 +36,26 @@ def main():
 
     pieces = []
 
-    new_piece_str = input("Enter the piece type (straight): ")
+    new_piece_str = input("Enter the piece type (s): ")
     while new_piece_str != "0":
-        if new_piece_str not in ["straight"]:
-            raise ValueError("Invalid piece type. Please enter 'straight' or '0' to exit.")
+        if new_piece_str not in ["s"]:
+            raise ValueError("Invalid piece type. Please enter 's' or '0' to exit.")
         xpos = int(input("Enter the x position: "))
         ypos = int(input("Enter the y position: "))
         rotation = int(input("Enter the rotation (0, 90, 180, 270): "))
 
-        if new_piece_str == "straight":
+        if new_piece_str == "s":
             piece = Straight(xpos, ypos, rotation)
             pieces.append(piece)
 
-        print("Added piece:", new_piece_str, "at position (", xpos, ",", ypos, ") with rotation", rotation)
+        print(f"Added piece: {new_piece_str} at position ({xpos}, {ypos}) with rotation {rotation}")
 
         lim.x += piece.xsize
         lim.y += piece.ysize
 
         print("Current boundary limits: x =", lim.x, ", y =", lim.y)
 
-        new_piece_str = input("Enter the piece type (straight): ")
-
+        new_piece_str = input("Enter the piece type (s): ")
 
     lim.x += 200
     lim.y += 200
@@ -67,7 +65,6 @@ def main():
     pygame.display.set_caption("Track Pieces")
 
     screen.fill((255, 255, 255))  # Clear the screen with white
-            
 
     running = True
     while running:
@@ -78,7 +75,6 @@ def main():
         for piece in pieces:
             piece.draw()  # Call the draw method for each piece
 
-        
         pygame.display.flip()  # Update the display
 
     pygame.quit()

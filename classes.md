@@ -16,7 +16,7 @@
 
 classDiagram
 
-	class Coords {
+	class Point {
 		+int x
 		+int y
 	}
@@ -27,12 +27,12 @@ classDiagram
     Piece <|-- Right
 
     class Piece {
-        +Piece(startPoint: Coords, endpoint : Coords, pos: Coords, startRotation: int, relativeRotation: int, size: Coords)
+        +Piece(startPoint: Point, endpoint : Point, pos: Point, startRotation: int, relativeRotation: int, size: Point)
 
-		+Coords startPoint
-		+Coords endPoint
-        +Coords pos
-		+Coords size 
+		+Point startPoint
+		+Point endPoint
+        +Point pos
+		+Point size 
 		+int rotation
 		
 		+draw() void
