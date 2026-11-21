@@ -1,0 +1,363 @@
+from functools import cache
+from pathlib import Path
+from typing import NamedTuple
+
+import pygame
+
+SCALING_FACTOR = 0.099
+CELL_SIZE = 10
+IMAGE_DIR = Path(__file__).parent / "basic"
+
+
+class Cell(NamedTuple):
+    """
+    A CELL_SIZE x CELL_SIZE px cell in the grid, owned (occupied) by a piece.
+    x and y are the coordinates of the upper left corner of the cell
+    """
+
+    x: int
+    y: int
+
+
+class Point(NamedTuple):
+    """
+    A point on the grid
+    """
+
+    x: int
+    y: int
+
+
+@cache
+def load_piece_image(path: Path, size: tuple[int, int], rotation: int) -> pygame.Surface:
+    """Load, scale (to the exact target size) and rotate an image once, then cache it."""
+    image = pygame.image.load(path).convert_alpha()
+    image = pygame.transform.smoothscale(image, size)
+    return pygame.transform.rotate(image, rotation)
+
+
+class Piece:
+    """
+    Rotations are counter-clockwise (as seen on screen): 0 = down, 90 = right, 180 = up, 270 = left.
+
+    start_point: Point - Koordynaty początkowe środka linii elementu toru
+    end_point: Point - Koordynaty końcowe środka linii elementu toru
+    corner_pos: Point - Koordynaty lewego górnego narożnika elementu toru (absolutne, po obrocie)
+    start_rotation: int (0, 90, 180, 270) - Początkowy kąt obrotu elementu toru (kierunek wyjściowy poprzedniego elementu toru)
+    end_rotation: int (0, 90, 180, 270) - Końcowy kąt obrotu elementu toru (kierunek wejściowy następnego elementu toru)
+    relative_rotation: int (0, 90, 180, 270) - Kąt obrotu elementu toru względem początkowego
+    rotation: int (0, 90, 180, 270) - Bezwzględny kąt obrotu elementu toru
+    relative_size: Point - Względny rozmiar elementu toru przed obrotem (szerokość, wysokość)
+    size: Point - Rozmiar elementu toru (absolutne, po obrocie, względem cornerPos) (szerokość w prawo, wysokość w dół)
+    cells: set[Cell] - Zbiór komórek zajmowanych przez element toru
+    """
+
+    start_point: Point
+    end_point: Point
+    corner_pos: Point
+    start_rotation: int
+    end_rotation: int
+    relative_rotation: int
+    rotation: int
+    relative_size: Point
+    size: Point
+    cells: set[Cell]
+
+    def __init__(self, start_point: Point, start_rotation: int):
+        self.start_point = start_point
+        self.start_rotation = start_rotation
+        self.cells = set()
+
+    def calculate_size(self):
+        raise NotImplementedError
+
+    def calculate_cells(self):
+        raise NotImplementedError
+
+    def distance_from_middle(self, point: Point) -> float:
+        raise NotImplementedError
+
+    def draw(self, surface: pygame.Surface):
+        raise NotImplementedError
+
+
+class Straight(Piece):
+    """
+    A straight piece of track
+    """
+
+    IMAGE_PATH = IMAGE_DIR / "straight.png"
+    IMAGE_SIZE = (550, 720)
+
+    def __init__(self, start_point: Point, start_rotation: int):
+        super().__init__(start_point, start_rotation)
+
+        self.relative_rotation = 0
+        self.rotation = self.start_rotation
+        self.end_rotation = self.start_rotation
+
+        self.relative_size = Point(
+            round(self.IMAGE_SIZE[0] * SCALING_FACTOR),
+            round(self.IMAGE_SIZE[1] * SCALING_FACTOR),
+        )
+
+        self.set_corner_pos()
+        self.set_end_point()
+
+        self.calculate_size()
+        self.calculate_cells()
+
+    def set_corner_pos(self):
+        if self.rotation == 0:  # down
+            self.corner_pos = Point(self.start_point.x - self.relative_size.x // 2, self.start_point.y)
+        elif self.rotation == 90:  # right
+            self.corner_pos = Point(self.start_point.x, self.start_point.y - self.relative_size.x // 2)
+        elif self.rotation == 180:  # up
+            self.corner_pos = Point(
+                self.start_point.x - self.relative_size.x // 2, self.start_point.y - self.relative_size.y
+            )
+        elif self.rotation == 270:  # left
+            self.corner_pos = Point(
+                self.start_point.x - self.relative_size.y, self.start_point.y - self.relative_size.x // 2
+            )
+        else:
+            raise ValueError(f"Invalid rotation: {self.rotation}")
+
+    def set_end_point(self):
+        if self.rotation == 0:  # down
+            self.end_point = Point(self.start_point.x, self.start_point.y + self.relative_size.y)
+        elif self.rotation == 90:  # right
+            self.end_point = Point(self.start_point.x + self.relative_size.y, self.start_point.y)
+        elif self.rotation == 180:  # up
+            self.end_point = Point(self.start_point.x, self.start_point.y - self.relative_size.y)
+        elif self.rotation == 270:  # left
+            self.end_point = Point(self.start_point.x - self.relative_size.y, self.start_point.y)
+        else:
+            raise ValueError(f"Invalid rotation: {self.rotation}")
+
+    def calculate_size(self):
+        if self.rotation in (0, 180):
+            self.size = Point(self.relative_size.x, self.relative_size.y)
+        elif self.rotation in (90, 270):
+            self.size = Point(self.relative_size.y, self.relative_size.x)
+        else:
+            raise ValueError(f"Invalid rotation: {self.rotation}")
+
+    def calculate_cells(self):
+        self.cells = set()
+        start_x = (self.corner_pos.x // CELL_SIZE) * CELL_SIZE
+        start_y = (self.corner_pos.y // CELL_SIZE) * CELL_SIZE
+        end_x = self.corner_pos.x + self.size.x
+        end_y = self.corner_pos.y + self.size.y
+        for x in range(start_x, end_x, CELL_SIZE):
+            for y in range(start_y, end_y, CELL_SIZE):
+                self.cells.add(Cell(x, y))
+
+    def draw(self, surface: pygame.Surface):
+        image = load_piece_image(self.IMAGE_PATH, tuple(self.relative_size), self.rotation)
+        surface.blit(image, self.corner_pos)
+
+
+class StartFinish(Straight):
+    """
+    A straight piece of track with a start/finish line
+    """
+
+    IMAGE_PATH = IMAGE_DIR / "start_finish.png"
+
+
+class FullRight(Piece):
+    """
+    A full 90° right turn (as seen by the vehicle).
+    Image: entry in the middle of the top edge, exit in the middle of the left edge,
+    road is a quarter ring around the top-left corner of the tile.
+    """
+
+    IMAGE_PATH = IMAGE_DIR / "right_full.png"
+    IMAGE_SIZE = (720, 720)  # size of the source PNG in px
+    ROAD_WIDTH = 550
+
+    def __init__(self, start_point: Point, start_rotation: int):
+        super().__init__(start_point, start_rotation)
+
+        self.relative_rotation = -90
+        self.rotation = self.start_rotation
+        self.end_rotation = (self.start_rotation - 90) % 360
+
+        self.relative_size = Point(
+            round(self.IMAGE_SIZE[0] * SCALING_FACTOR),
+            round(self.IMAGE_SIZE[1] * SCALING_FACTOR),
+        )
+
+        self.set_corner_pos()
+        self.set_end_point()
+
+        self.calculate_size()
+        self.calculate_cells()
+
+    def set_corner_pos(self):
+        s = self.relative_size.x
+        o = round((self.IMAGE_SIZE[0] - self.ROAD_WIDTH / 2) * SCALING_FACTOR)  # entry offset from the arc's corner
+        i = s - o
+        if self.rotation == 0:  # down
+            self.corner_pos = Point(self.start_point.x - o, self.start_point.y)
+        elif self.rotation == 90:  # right
+            self.corner_pos = Point(self.start_point.x, self.start_point.y - i)
+        elif self.rotation == 180:  # up
+            self.corner_pos = Point(self.start_point.x - i, self.start_point.y - s)
+        elif self.rotation == 270:  # left
+            self.corner_pos = Point(self.start_point.x - s, self.start_point.y - o)
+        else:
+            raise ValueError(f"Invalid rotation: {self.rotation}")
+
+    def set_end_point(self):
+        o = round((self.IMAGE_SIZE[0] - self.ROAD_WIDTH / 2) * SCALING_FACTOR)
+        if self.rotation == 0:  # down, exits to the screen's left
+            self.end_point = Point(self.start_point.x - o, self.start_point.y + o)
+        elif self.rotation == 90:  # right, exits downwards
+            self.end_point = Point(self.start_point.x + o, self.start_point.y + o)
+        elif self.rotation == 180:  # up, exits to the screen's right
+            self.end_point = Point(self.start_point.x + o, self.start_point.y - o)
+        elif self.rotation == 270:  # left, exits upwards
+            self.end_point = Point(self.start_point.x - o, self.start_point.y - o)
+        else:
+            raise ValueError(f"Invalid rotation: {self.rotation}")
+
+    def calculate_size(self):
+        self.size = Point(self.relative_size.x, self.relative_size.y)
+
+    def calculate_cells(self):
+        self.cells = set()
+        start_x = (self.corner_pos.x // CELL_SIZE) * CELL_SIZE
+        start_y = (self.corner_pos.y // CELL_SIZE) * CELL_SIZE
+        end_x = self.corner_pos.x + self.size.x
+        end_y = self.corner_pos.y + self.size.y
+        for x in range(start_x, end_x, CELL_SIZE):
+            for y in range(start_y, end_y, CELL_SIZE):
+                self.cells.add(Cell(x, y))
+
+    def draw(self, surface: pygame.Surface):
+        image = load_piece_image(self.IMAGE_PATH, tuple(self.relative_size), self.rotation)
+        surface.blit(image, self.corner_pos)
+
+
+class FullLeft(Piece):
+    """
+    A full 90° left turn (as seen by the vehicle).
+    Image: entry in the middle of the top edge, exit in the middle of the right edge,
+    road is a quarter ring around the top-right corner of the tile.
+    """
+
+    IMAGE_PATH = IMAGE_DIR / "left_full.png"
+    IMAGE_SIZE = (720, 720)  # size of the source PNG in px
+    ROAD_WIDTH = 550
+
+    def __init__(self, start_point: Point, start_rotation: int):
+        super().__init__(start_point, start_rotation)
+
+        self.relative_rotation = 90
+        self.rotation = self.start_rotation
+        self.end_rotation = (self.start_rotation + 90) % 360
+
+        self.relative_size = Point(
+            round(self.IMAGE_SIZE[0] * SCALING_FACTOR),
+            round(self.IMAGE_SIZE[1] * SCALING_FACTOR),
+        )
+
+        self.set_corner_pos()
+        self.set_end_point()
+
+        self.calculate_size()
+        self.calculate_cells()
+
+    def set_corner_pos(self):
+        s = self.relative_size.x
+        o = round((self.IMAGE_SIZE[0] - self.ROAD_WIDTH / 2) * SCALING_FACTOR)  # entry offset from the arc's corner
+        i = s - o
+        if self.rotation == 0:  # down
+            self.corner_pos = Point(self.start_point.x - i, self.start_point.y)
+        elif self.rotation == 90:  # right
+            self.corner_pos = Point(self.start_point.x, self.start_point.y - o)
+        elif self.rotation == 180:  # up
+            self.corner_pos = Point(self.start_point.x - o, self.start_point.y - s)
+        elif self.rotation == 270:  # left
+            self.corner_pos = Point(self.start_point.x - s, self.start_point.y - i)
+        else:
+            raise ValueError(f"Invalid rotation: {self.rotation}")
+
+    def set_end_point(self):
+        o = round((self.IMAGE_SIZE[0] - self.ROAD_WIDTH / 2) * SCALING_FACTOR)
+        if self.rotation == 0:  # down, exits to the screen's right
+            self.end_point = Point(self.start_point.x + o, self.start_point.y + o)
+        elif self.rotation == 90:  # right, exits upwards
+            self.end_point = Point(self.start_point.x + o, self.start_point.y - o)
+        elif self.rotation == 180:  # up, exits to the screen's left
+            self.end_point = Point(self.start_point.x - o, self.start_point.y - o)
+        elif self.rotation == 270:  # left, exits downwards
+            self.end_point = Point(self.start_point.x - o, self.start_point.y + o)
+        else:
+            raise ValueError(f"Invalid rotation: {self.rotation}")
+
+    def calculate_size(self):
+        self.size = Point(self.relative_size.x, self.relative_size.y)
+
+    def calculate_cells(self):
+        self.cells = set()
+        start_x = (self.corner_pos.x // CELL_SIZE) * CELL_SIZE
+        start_y = (self.corner_pos.y // CELL_SIZE) * CELL_SIZE
+        end_x = self.corner_pos.x + self.size.x
+        end_y = self.corner_pos.y + self.size.y
+        for x in range(start_x, end_x, CELL_SIZE):
+            for y in range(start_y, end_y, CELL_SIZE):
+                self.cells.add(Cell(x, y))
+
+    def draw(self, surface: pygame.Surface):
+        image = load_piece_image(self.IMAGE_PATH, tuple(self.relative_size), self.rotation)
+        surface.blit(image, self.corner_pos)
+
+
+def main():
+
+    pieces: list[Piece] = [StartFinish(Point(900, 20), 0)]
+
+    next_piece = input("Enter the next piece type (s, l, r, e) or '0' to exit: ")
+    while next_piece != "0":
+        if next_piece == "e":
+            pieces.append(StartFinish(pieces[-1].end_point, pieces[-1].end_rotation))
+            break
+        elif next_piece == "s":
+            pieces.append(Straight(pieces[-1].end_point, pieces[-1].end_rotation))
+        elif next_piece == "l":
+            pieces.append(FullLeft(pieces[-1].end_point, pieces[-1].end_rotation))
+        elif next_piece == "r":
+            pieces.append(FullRight(pieces[-1].end_point, pieces[-1].end_rotation))
+        else:
+            print("Invalid piece type. Please enter 'sf', 's', 'l', 'r', or '0' to exit.")
+            continue
+
+        print(
+            f"Added piece: {next_piece} at position {pieces[-1].start_point} with rotation {pieces[-1].start_rotation}"
+        )
+        next_piece = input("Enter the next piece type (sf, s, l, r) or '0' to exit: ")
+
+    pygame.init()
+    screen = pygame.display.set_mode((1900, 1000))
+    clock = pygame.time.Clock()
+
+    running = True
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+
+        screen.fill((255, 255, 255))
+        for piece in pieces:
+            piece.draw(screen)
+        pygame.display.flip()
+        clock.tick(60)
+
+    pygame.quit()
+
+
+if __name__ == "__main__":
+    main()
