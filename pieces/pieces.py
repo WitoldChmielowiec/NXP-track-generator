@@ -4,9 +4,11 @@ from typing import NamedTuple
 
 import pygame
 
-SCALING_FACTOR = 0.099
-CELL_SIZE = 10
+SCALING_FACTOR = 0.2
+CELL_SIZE = 5
+PIECES_NUMBER = 30
 IMAGE_DIR = Path(__file__).parent / "basic"
+CELL_FIX = 50
 
 
 class Cell(NamedTuple):
@@ -144,13 +146,12 @@ class Straight(Piece):
             raise ValueError(f"Invalid rotation: {self.rotation}")
 
     def calculate_cells(self):
-        self.cells = set()
-        start_x = (self.corner_pos.x // CELL_SIZE) * CELL_SIZE
-        start_y = (self.corner_pos.y // CELL_SIZE) * CELL_SIZE
+        start_x = ((self.corner_pos.x + self.size.x // CELL_FIX) // CELL_SIZE) * CELL_SIZE
+        start_y = ((self.corner_pos.y + self.size.y // CELL_FIX) // CELL_SIZE) * CELL_SIZE
         end_x = self.corner_pos.x + self.size.x
         end_y = self.corner_pos.y + self.size.y
-        for x in range(start_x, end_x, CELL_SIZE):
-            for y in range(start_y, end_y, CELL_SIZE):
+        for x in range(start_x, end_x - CELL_SIZE, CELL_SIZE):
+            for y in range(start_y, end_y - CELL_SIZE, CELL_SIZE):
                 self.cells.add(Cell(x, y))
 
     def draw(self, surface: pygame.Surface):
@@ -228,12 +229,12 @@ class FullRight(Piece):
 
     def calculate_cells(self):
         self.cells = set()
-        start_x = (self.corner_pos.x // CELL_SIZE) * CELL_SIZE
-        start_y = (self.corner_pos.y // CELL_SIZE) * CELL_SIZE
+        start_x = ((self.corner_pos.x + self.size.x // CELL_FIX) // CELL_SIZE) * CELL_SIZE
+        start_y = ((self.corner_pos.y + self.size.y // CELL_FIX) // CELL_SIZE) * CELL_SIZE
         end_x = self.corner_pos.x + self.size.x
         end_y = self.corner_pos.y + self.size.y
-        for x in range(start_x, end_x, CELL_SIZE):
-            for y in range(start_y, end_y, CELL_SIZE):
+        for x in range(start_x, end_x - CELL_SIZE, CELL_SIZE):
+            for y in range(start_y, end_y - CELL_SIZE, CELL_SIZE):
                 self.cells.add(Cell(x, y))
 
     def draw(self, surface: pygame.Surface):
@@ -303,12 +304,12 @@ class FullLeft(Piece):
 
     def calculate_cells(self):
         self.cells = set()
-        start_x = (self.corner_pos.x // CELL_SIZE) * CELL_SIZE
-        start_y = (self.corner_pos.y // CELL_SIZE) * CELL_SIZE
+        start_x = ((self.corner_pos.x + self.size.x // CELL_FIX) // CELL_SIZE) * CELL_SIZE
+        start_y = ((self.corner_pos.y + self.size.y // CELL_FIX) // CELL_SIZE) * CELL_SIZE
         end_x = self.corner_pos.x + self.size.x
         end_y = self.corner_pos.y + self.size.y
-        for x in range(start_x, end_x, CELL_SIZE):
-            for y in range(start_y, end_y, CELL_SIZE):
+        for x in range(start_x, end_x - CELL_SIZE, CELL_SIZE):
+            for y in range(start_y, end_y - CELL_SIZE, CELL_SIZE):
                 self.cells.add(Cell(x, y))
 
     def draw(self, surface: pygame.Surface):
@@ -318,30 +319,34 @@ class FullLeft(Piece):
 
 def main():
 
-    pieces: list[Piece] = [StartFinish(Point(900, 20), 0)]
+    # pieces: list[Piece] = [StartFinish(Point(900, 20), 0)]
 
-    next_piece = input("Enter the next piece type (s, l, r, e) or '0' to exit: ")
-    while next_piece != "0":
-        if next_piece == "e":
-            pieces.append(StartFinish(pieces[-1].end_point, pieces[-1].end_rotation))
-            break
-        elif next_piece == "s":
-            pieces.append(Straight(pieces[-1].end_point, pieces[-1].end_rotation))
-        elif next_piece == "l":
-            pieces.append(FullLeft(pieces[-1].end_point, pieces[-1].end_rotation))
-        elif next_piece == "r":
-            pieces.append(FullRight(pieces[-1].end_point, pieces[-1].end_rotation))
-        else:
-            print("Invalid piece type. Please enter 'sf', 's', 'l', 'r', or '0' to exit.")
-            continue
+    # next_piece = input("Enter the next piece type (s, l, r, e) or '0' to exit: ")
+    # while next_piece != "0":
+    #     if next_piece == "e":
+    #         pieces.append(StartFinish(pieces[-1].end_point, pieces[-1].end_rotation))
+    #         break
+    #     elif next_piece == "s":
+    #         pieces.append(Straight(pieces[-1].end_point, pieces[-1].end_rotation))
+    #     elif next_piece == "l":
+    #         pieces.append(FullLeft(pieces[-1].end_point, pieces[-1].end_rotation))
+    #     elif next_piece == "r":
+    #         pieces.append(FullRight(pieces[-1].end_point, pieces[-1].end_rotation))
+    #     else:
+    #         print("Invalid piece type. Please enter 'sf', 's', 'l', 'r', or '0' to exit.")
+    #         continue
 
-        print(
-            f"Added piece: {next_piece} at position {pieces[-1].start_point} with rotation {pieces[-1].start_rotation}"
-        )
-        next_piece = input("Enter the next piece type (sf, s, l, r) or '0' to exit: ")
+    #     print(
+    #         f"Added piece: {next_piece} at position {pieces[-1].start_point} with rotation {pieces[-1].start_rotation}"
+    #     )
+    #     next_piece = input("Enter the next piece type (sf, s, l, r) or '0' to exit: ")
+
+    pieces = generate_track(StartFinish(Point(300, 100), 0), PIECES_NUMBER)
+    if pieces is None:
+        raise RuntimeError("Could not generate a track")
 
     pygame.init()
-    screen = pygame.display.set_mode((1900, 1000))
+    screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
     clock = pygame.time.Clock()
 
     running = True
@@ -357,6 +362,60 @@ def main():
         clock.tick(60)
 
     pygame.quit()
+
+
+import random
+
+SCREEN_WIDTH = 1900
+SCREEN_HEIGHT = 1000
+EDGE_MARGIN = 100  # minimum distance between a piece and the screen edge, in px
+
+PIECE_TYPES = [Straight, FullLeft, FullRight]
+
+
+def is_inside_screen(piece: Piece) -> bool:
+    left, top = piece.corner_pos
+    right = left + piece.size.x
+    bottom = top + piece.size.y
+    return (
+        left >= EDGE_MARGIN
+        and top >= EDGE_MARGIN
+        and right <= SCREEN_WIDTH - EDGE_MARGIN
+        and bottom <= SCREEN_HEIGHT - EDGE_MARGIN
+    )
+
+
+def generate_track(first_piece: Piece, length: int) -> list[Piece] | None:
+    """Build a random track of `length` pieces with backtracking.
+    Returns None if no valid track exists."""
+    if not is_inside_screen(first_piece):
+        return None
+
+    pieces: list[Piece] = [first_piece]
+    occupied_cells: set[Cell] = set(first_piece.cells)
+    # untried_types[i] = piece types not yet tried as the successor of pieces[i]
+    untried_types = [random.sample(PIECE_TYPES, k=len(PIECE_TYPES))]
+
+    while len(pieces) < length:
+        if not untried_types[-1]:
+            # dead end: every type failed after this piece, so remove it (backtrack)
+            if len(pieces) == 1:
+                return None  # even the first piece can't be extended
+            untried_types.pop()
+            removed = pieces.pop()
+            occupied_cells -= removed.cells
+            continue
+
+        piece_type = untried_types[-1].pop()
+        last = pieces[-1]
+        candidate = piece_type(last.end_point, last.end_rotation)
+
+        if is_inside_screen(candidate) and candidate.cells.isdisjoint(occupied_cells):
+            pieces.append(candidate)
+            occupied_cells |= candidate.cells
+            untried_types.append(random.sample(PIECE_TYPES, k=len(PIECE_TYPES)))
+
+    return pieces
 
 
 if __name__ == "__main__":
