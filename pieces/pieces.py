@@ -415,6 +415,15 @@ class FullLeft(Piece):
 
 PIECE_WEIGHTS = {Straight: 12, FullLeft: 10, FullRight: 10, Intersection: 1, Chicane: 1}
 
+import ctypes
+import sys
+
+if sys.platform == "win32":
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # Windows 8.1+
+    except Exception:  # noqa: BLE001
+        ctypes.windll.user32.SetProcessDPIAware()
+
 
 def main():
 
