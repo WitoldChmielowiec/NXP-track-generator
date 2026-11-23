@@ -17,7 +17,10 @@ CLEARENCE_PX = CLEARENCE * CELL_SIZE
 
 SCREEN_WIDTH = 1900
 SCREEN_HEIGHT = 1000
-EDGE_MARGIN = 100
+EDGE_MARGIN = 50
+
+MAX_STEPS_ITERATION = 3000
+MAX_STEPS_TOTAL = 100000
 
 
 class Cell(NamedTuple):
@@ -411,9 +414,18 @@ def main():
     #     )
     #     next_piece = input("Enter the next piece type (sf, s, l, r) or '0' to exit: ")
 
-    pieces = generate_track(StartFinish(Point(300, 100), 0), PIECES_NUMBER)
+    step_limit = 100000
+    pieces, steps = generate_track(StartFinish(Point(300, 100), 0), PIECES_NUMBER)
+    step_current = steps
+    while pieces is None and step_current < step_limit:
+        print(f"Failed to generate a track in {steps} steps, trying again...")
+        pieces, steps = generate_track(StartFinish(Point(300, 100), 0), PIECES_NUMBER)
+        step_current += steps
+
     if pieces is None:
-        raise RuntimeError("Could not generate a track")
+        raise RuntimeError(f"Could not generate a track, even after {step_limit} steps.")
+
+    print(f"Generated track in {step_current} steps")
 
     pygame.init()
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
@@ -447,24 +459,45 @@ def is_inside_screen(piece: Piece) -> bool:
     )
 
 
-def generate_track(first_piece: Piece, length: int) -> list[Piece] | None:
+def try_finish(last: Piece, occupied: set[Cell]) -> list[Piece] | None:
+    """StartFinish + Straight after `last`, with room left for one more Straight (not added)."""
+    occupied = set(occupied)
+    chain: list[Piece] = []
+    prev = last
+    for piece_type in (StartFinish, Straight, Straight):
+        candidate = piece_type(prev.end_point, prev.end_rotation)
+        if not (is_inside_screen(candidate) and candidate.cells.isdisjoint(occupied)):
+            return None
+        occupied |= candidate.cells
+        chain.append(candidate)
+        prev = candidate
+    return chain[:2]
+
+
+def generate_track(first_piece: Piece, length: int) -> tuple[list[Piece] | None, int]:
     """Build a random track of `length` pieces with backtracking.
     Returns None if no valid track exists."""
     if not is_inside_screen(first_piece):
-        return None
+        return None, 0
 
     pieces: list[Piece] = [first_piece]
     occupied_cells: set[Cell] = set(first_piece.cells)
-    # untried_types[i] = piece types not yet tried as the successor of pieces[i]
     untried_types = [random.sample(PIECE_TYPES, k=len(PIECE_TYPES))]
 
     steps = 0
-    while len(pieces) < length:
+    while steps < MAX_STEPS_ITERATION:
         steps += 1
+
+        if len(pieces) == length - 2:
+            suffix = try_finish(pieces[-1], occupied_cells)
+            if suffix is not None:
+                return pieces + suffix, steps
+            untried_types[-1].clear()
+
         if not untried_types[-1]:
             # dead end: every type failed after this piece, so remove it (backtrack)
             if len(pieces) == 1:
-                return None  # even the first piece can't be extended
+                return None, steps  # even the first piece can't be extended
             untried_types.pop()
             removed = pieces.pop()
             occupied_cells -= removed.cells
@@ -478,8 +511,10 @@ def generate_track(first_piece: Piece, length: int) -> list[Piece] | None:
             pieces.append(candidate)
             occupied_cells |= candidate.cells
             untried_types.append(random.sample(PIECE_TYPES, k=len(PIECE_TYPES)))
-    print(f"Generated track in {steps} steps")
-    return pieces
+
+    if len(pieces) < length:
+        return None, steps
+    return pieces, steps
 
 
 if __name__ == "__main__":
