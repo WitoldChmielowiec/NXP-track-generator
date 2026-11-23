@@ -19,7 +19,7 @@ SCREEN_WIDTH = 1900
 SCREEN_HEIGHT = 1000
 EDGE_MARGIN = 50
 
-MAX_STEPS_ITERATION = 3000
+MAX_STEPS_ITERATION = 1000
 MAX_STEPS_TOTAL = 100000
 
 
@@ -213,6 +213,32 @@ class StartFinish(Straight):
     IMAGE_PATH = IMAGE_DIR / "start_finish.png"
 
 
+class Intersection(Straight):
+    """
+    Element toru skrzyżowanie.
+    """
+
+    IMAGE_SIZE = (890, 890)
+    IMAGE_PATH = IMAGE_DIR / "intersection.png"
+
+
+class SpeedZoneEnd(Straight):
+    """
+    Element toru koniec strefy przyspieszenia.
+    """
+
+    IMAGE_PATH = IMAGE_DIR / "speed_end.png"
+
+
+class Chicane(Straight):
+    """
+    Element toru szykana.
+    """
+
+    IMAGE_SIZE = (660, 1500)
+    IMAGE_PATH = IMAGE_DIR / "chicane.png"
+
+
 class FullRight(Piece):
     """
     A full 90° right turn (as seen by the vehicle).
@@ -387,7 +413,7 @@ class FullLeft(Piece):
         surface.blit(image, self.corner_pos)
 
 
-PIECE_TYPES = [Straight, FullLeft, FullRight]
+PIECE_WEIGHTS = {Straight: 12, FullLeft: 10, FullRight: 10, Intersection: 1, Chicane: 1}
 
 
 def main():
@@ -415,11 +441,11 @@ def main():
     #     next_piece = input("Enter the next piece type (sf, s, l, r) or '0' to exit: ")
 
     step_limit = 100000
-    pieces, steps = generate_track(StartFinish(Point(300, 100), 0), PIECES_NUMBER)
+    pieces, steps = generate_track(StartFinish(Point(300, 50), 0), PIECES_NUMBER)
     step_current = steps
     while pieces is None and step_current < step_limit:
         print(f"Failed to generate a track in {steps} steps, trying again...")
-        pieces, steps = generate_track(StartFinish(Point(300, 100), 0), PIECES_NUMBER)
+        pieces, steps = generate_track(StartFinish(Point(300, 50), 0), PIECES_NUMBER)
         step_current += steps
 
     if pieces is None:
@@ -464,14 +490,27 @@ def try_finish(last: Piece, occupied: set[Cell]) -> list[Piece] | None:
     occupied = set(occupied)
     chain: list[Piece] = []
     prev = last
-    for piece_type in (StartFinish, Straight, Straight):
+    for piece_type in (SpeedZoneEnd, Straight, StartFinish, Straight):
         candidate = piece_type(prev.end_point, prev.end_rotation)
         if not (is_inside_screen(candidate) and candidate.cells.isdisjoint(occupied)):
             return None
         occupied |= candidate.cells
         chain.append(candidate)
         prev = candidate
-    return chain[:2]
+    return chain[:3]
+
+
+def weighted_order() -> list[type[Piece]]:
+    """All piece types in random order, higher weight = more likely to be tried first.
+    Stored so that .pop() takes the next one to try (the end of the list is tried first)."""
+    types = list(PIECE_WEIGHTS)
+    weights = [PIECE_WEIGHTS[t] for t in types]
+    order = []
+    while types:
+        i = random.choices(range(len(types)), weights=weights)[0]
+        order.append(types.pop(i))
+        weights.pop(i)
+    return order[::-1]
 
 
 def generate_track(first_piece: Piece, length: int) -> tuple[list[Piece] | None, int]:
@@ -482,7 +521,7 @@ def generate_track(first_piece: Piece, length: int) -> tuple[list[Piece] | None,
 
     pieces: list[Piece] = [first_piece]
     occupied_cells: set[Cell] = set(first_piece.cells)
-    untried_types = [random.sample(PIECE_TYPES, k=len(PIECE_TYPES))]
+    untried_types = [weighted_order()]
 
     steps = 0
     while steps < MAX_STEPS_ITERATION:
@@ -510,7 +549,7 @@ def generate_track(first_piece: Piece, length: int) -> tuple[list[Piece] | None,
         if is_inside_screen(candidate) and candidate.cells.isdisjoint(occupied_cells):
             pieces.append(candidate)
             occupied_cells |= candidate.cells
-            untried_types.append(random.sample(PIECE_TYPES, k=len(PIECE_TYPES)))
+            untried_types.append(weighted_order())
 
     if len(pieces) < length:
         return None, steps
