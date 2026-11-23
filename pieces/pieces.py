@@ -1,3 +1,4 @@
+import random
 from functools import cache
 from pathlib import Path
 from typing import NamedTuple
@@ -6,9 +7,14 @@ import pygame
 
 SCALING_FACTOR = 0.2
 CELL_SIZE = 5
-PIECES_NUMBER = 30
+PIECES_NUMBER = 40
 IMAGE_DIR = Path(__file__).parent / "basic"
 CELL_FIX = 50
+
+
+SCREEN_WIDTH = 1900
+SCREEN_HEIGHT = 1000
+EDGE_MARGIN = 100
 
 
 class Cell(NamedTuple):
@@ -40,8 +46,6 @@ def load_piece_image(path: Path, size: tuple[int, int], rotation: int) -> pygame
 
 class Piece:
     """
-    Rotations are counter-clockwise (as seen on screen): 0 = down, 90 = right, 180 = up, 270 = left.
-
     start_point: Point - Koordynaty początkowe środka linii elementu toru
     end_point: Point - Koordynaty końcowe środka linii elementu toru
     corner_pos: Point - Koordynaty lewego górnego narożnika elementu toru (absolutne, po obrocie)
@@ -52,6 +56,8 @@ class Piece:
     relative_size: Point - Względny rozmiar elementu toru przed obrotem (szerokość, wysokość)
     size: Point - Rozmiar elementu toru (absolutne, po obrocie, względem cornerPos) (szerokość w prawo, wysokość w dół)
     cells: set[Cell] - Zbiór komórek zajmowanych przez element toru
+
+    Obroty: 0 = down, 90 = right, 180 = up, 270 = left.
     """
 
     start_point: Point
@@ -317,6 +323,9 @@ class FullLeft(Piece):
         surface.blit(image, self.corner_pos)
 
 
+PIECE_TYPES = [Straight, FullLeft, FullRight]
+
+
 def main():
 
     # pieces: list[Piece] = [StartFinish(Point(900, 20), 0)]
@@ -363,15 +372,6 @@ def main():
         clock.tick(60)
 
     pygame.quit()
-
-
-import random
-
-SCREEN_WIDTH = 1900
-SCREEN_HEIGHT = 1000
-EDGE_MARGIN = 100  # minimum distance between a piece and the screen edge, in px
-
-PIECE_TYPES = [Straight, FullLeft, FullRight]
 
 
 def is_inside_screen(piece: Piece) -> bool:
