@@ -5,11 +5,14 @@ from typing import NamedTuple
 
 import pygame
 
-SCALING_FACTOR = 0.2
+SCALING_FACTOR = 0.15
 CELL_SIZE = 5
-PIECES_NUMBER = 40
+PIECES_NUMBER = 60
 IMAGE_DIR = Path(__file__).parent / "basic"
-CELL_FIX = 50
+CLEARENCE = 1
+
+
+CLEARENCE_PX = CLEARENCE * CELL_SIZE
 
 
 SCREEN_WIDTH = 1900
@@ -46,30 +49,46 @@ def load_piece_image(path: Path, size: tuple[int, int], rotation: int) -> pygame
 
 class Piece:
     """
-    start_point: Point - Koordynaty początkowe środka linii elementu toru
-    end_point: Point - Koordynaty końcowe środka linii elementu toru
-    corner_pos: Point - Koordynaty lewego górnego narożnika elementu toru (absolutne, po obrocie)
-    start_rotation: int (0, 90, 180, 270) - Początkowy kąt obrotu elementu toru (kierunek wyjściowy poprzedniego elementu toru)
-    end_rotation: int (0, 90, 180, 270) - Końcowy kąt obrotu elementu toru (kierunek wejściowy następnego elementu toru)
-    relative_rotation: int (0, 90, 180, 270) - Kąt obrotu elementu toru względem początkowego
-    rotation: int (0, 90, 180, 270) - Bezwzględny kąt obrotu elementu toru
-    relative_size: Point - Względny rozmiar elementu toru przed obrotem (szerokość, wysokość)
-    size: Point - Rozmiar elementu toru (absolutne, po obrocie, względem cornerPos) (szerokość w prawo, wysokość w dół)
-    cells: set[Cell] - Zbiór komórek zajmowanych przez element toru
+    Element toru
 
     Obroty: 0 = down, 90 = right, 180 = up, 270 = left.
     """
 
     start_point: Point
+    """start_point: Point - Koordynaty początkowe środka linii elementu toru"""
+
     end_point: Point
+    """end_point: Point - Koordynaty końcowe środka linii elementu toru"""
+
     corner_pos: Point
+    """corner_pos: Point - Koordynaty lewego górnego narożnika elementu toru (absolutne, po obrocie)"""
+
     start_rotation: int
+    """start_rotation: int (0, 90, 180, 270) - Początkowy kąt obrotu elementu toru (kierunek wyjściowy poprzedniego elementu toru)"""
+
     end_rotation: int
+    """end_rotation: int (0, 90, 180, 270) - Końcowy kąt obrotu elementu toru (kierunek wejściowy następnego elementu toru)"""
+
     relative_rotation: int
+    """relative_rotation: int (0, 90, 180, 270) - Kąt obrotu elementu toru względem początkowego"""
+
     rotation: int
+    """rotation: int (0, 90, 180, 270) - Bezwzględny kąt obrotu elementu toru"""
+
     relative_size: Point
+    """relative_size: Point - Względny rozmiar elementu toru przed obrotem (szerokość, wysokość)"""
+
     size: Point
+    """size: Point - Rozmiar elementu toru (absolutne, po obrocie, względem cornerPos) (szerokość w prawo, wysokość w dół)"""
+
     cells: set[Cell]
+    """cells: set[Cell] - Zbiór komórek zajmowanych przez element toru"""
+
+    cell_corner_1: Point
+    """cell_corner_1: Point - Koordynaty lewego górnego narożnika obszaru zajmowanego przez element toru"""
+
+    cell_corner_2: Point
+    """cell_corner_2: Point - Koordynaty prawego dolnego narożnika obszaru zajmowanego przez element toru"""
 
     def __init__(self, start_point: Point, start_rotation: int):
         self.start_point = start_point
@@ -79,8 +98,17 @@ class Piece:
     def calculate_size(self):
         raise NotImplementedError
 
-    def calculate_cells(self):
+    def calculate_cell_corners(self):
         raise NotImplementedError
+
+    def calculate_cells(self):
+        x1 = self.cell_corner_1.x // CELL_SIZE * CELL_SIZE
+        y1 = self.cell_corner_1.y // CELL_SIZE * CELL_SIZE
+        x2 = -(-self.cell_corner_2.x // CELL_SIZE) * CELL_SIZE
+        y2 = -(-self.cell_corner_2.y // CELL_SIZE) * CELL_SIZE
+        for x in range(x1, x2, CELL_SIZE):
+            for y in range(y1, y2, CELL_SIZE):
+                self.cells.add(Cell(x, y))
 
     def distance_from_middle(self, point: Point) -> float:
         raise NotImplementedError
@@ -91,7 +119,7 @@ class Piece:
 
 class Straight(Piece):
     """
-    A straight piece of track
+    Prosta część toru
     """
 
     IMAGE_PATH = IMAGE_DIR / "straight.png"
@@ -113,6 +141,7 @@ class Straight(Piece):
         self.set_end_point()
 
         self.calculate_size()
+        self.calculate_cell_corners()
         self.calculate_cells()
 
     def set_corner_pos(self):
@@ -121,13 +150,9 @@ class Straight(Piece):
         elif self.rotation == 90:  # right
             self.corner_pos = Point(self.start_point.x, self.start_point.y - self.relative_size.x // 2)
         elif self.rotation == 180:  # up
-            self.corner_pos = Point(
-                self.start_point.x - self.relative_size.x // 2, self.start_point.y - self.relative_size.y
-            )
+            self.corner_pos = Point(self.start_point.x - self.relative_size.x // 2, self.start_point.y - self.relative_size.y)
         elif self.rotation == 270:  # left
-            self.corner_pos = Point(
-                self.start_point.x - self.relative_size.y, self.start_point.y - self.relative_size.x // 2
-            )
+            self.corner_pos = Point(self.start_point.x - self.relative_size.y, self.start_point.y - self.relative_size.x // 2)
         else:
             raise ValueError(f"Invalid rotation: {self.rotation}")
 
@@ -151,14 +176,26 @@ class Straight(Piece):
         else:
             raise ValueError(f"Invalid rotation: {self.rotation}")
 
-    def calculate_cells(self):
-        start_x = ((self.corner_pos.x + self.size.x // CELL_FIX) // CELL_SIZE) * CELL_SIZE
-        start_y = ((self.corner_pos.y + self.size.y // CELL_FIX) // CELL_SIZE) * CELL_SIZE
-        end_x = self.corner_pos.x + self.size.x
-        end_y = self.corner_pos.y + self.size.y
-        for x in range(start_x, end_x - CELL_SIZE, CELL_SIZE):
-            for y in range(start_y, end_y - CELL_SIZE, CELL_SIZE):
-                self.cells.add(Cell(x, y))
+    def calculate_cell_corners(self):
+        if self.rotation == 0:
+            self.cell_corner_1 = Point(self.corner_pos.x - CLEARENCE_PX, self.corner_pos.y + CELL_SIZE)
+            self.cell_corner_2 = Point(self.corner_pos.x + self.size.x + CLEARENCE_PX, self.corner_pos.y + self.size.y)
+
+        if self.rotation == 90:
+            self.cell_corner_1 = Point(self.corner_pos.x + CELL_SIZE, self.corner_pos.y - CLEARENCE_PX)
+            self.cell_corner_2 = Point(self.corner_pos.x + self.size.x, self.corner_pos.y + self.size.y + CLEARENCE_PX)
+
+        if self.rotation == 180:
+            self.cell_corner_1 = Point(self.corner_pos.x - CLEARENCE_PX, self.corner_pos.y)
+            self.cell_corner_2 = Point(
+                self.corner_pos.x + self.size.x + CLEARENCE_PX, self.corner_pos.y + self.size.y - CELL_SIZE
+            )
+
+        if self.rotation == 270:
+            self.cell_corner_1 = Point(self.corner_pos.x, self.corner_pos.y - CLEARENCE_PX)
+            self.cell_corner_2 = Point(
+                self.corner_pos.x + self.size.x - CELL_SIZE, self.corner_pos.y + self.size.y + CLEARENCE_PX
+            )
 
     def draw(self, surface: pygame.Surface):
         image = load_piece_image(self.IMAGE_PATH, tuple(self.relative_size), self.rotation)
@@ -167,7 +204,7 @@ class Straight(Piece):
 
 class StartFinish(Straight):
     """
-    A straight piece of track with a start/finish line
+    Element toru start/meta.
     """
 
     IMAGE_PATH = IMAGE_DIR / "start_finish.png"
@@ -200,6 +237,7 @@ class FullRight(Piece):
         self.set_end_point()
 
         self.calculate_size()
+        self.calculate_cell_corners()
         self.calculate_cells()
 
     def set_corner_pos(self):
@@ -233,15 +271,26 @@ class FullRight(Piece):
     def calculate_size(self):
         self.size = Point(self.relative_size.x, self.relative_size.y)
 
-    def calculate_cells(self):
-        self.cells = set()
-        start_x = ((self.corner_pos.x + self.size.x // CELL_FIX) // CELL_SIZE) * CELL_SIZE
-        start_y = ((self.corner_pos.y + self.size.y // CELL_FIX) // CELL_SIZE) * CELL_SIZE
-        end_x = self.corner_pos.x + self.size.x
-        end_y = self.corner_pos.y + self.size.y
-        for x in range(start_x, end_x - CELL_SIZE, CELL_SIZE):
-            for y in range(start_y, end_y - CELL_SIZE, CELL_SIZE):
-                self.cells.add(Cell(x, y))
+    def calculate_cell_corners(self):
+        if self.rotation == 0:
+            self.cell_corner_1 = Point(self.corner_pos.x, self.corner_pos.y + CELL_SIZE)
+            self.cell_corner_2 = Point(
+                self.corner_pos.x + self.size.x + CLEARENCE_PX, self.corner_pos.y + self.size.y + CLEARENCE_PX
+            )
+
+        if self.rotation == 90:
+            self.cell_corner_1 = Point(self.corner_pos.x + CELL_SIZE, self.corner_pos.y - CLEARENCE_PX)
+            self.cell_corner_2 = Point(self.corner_pos.x + self.size.x + CLEARENCE_PX, self.corner_pos.y + self.size.y)
+
+        if self.rotation == 180:
+            self.cell_corner_1 = Point(self.corner_pos.x - CLEARENCE_PX, self.corner_pos.y - CLEARENCE_PX)
+            self.cell_corner_2 = Point(self.corner_pos.x + self.size.x, self.corner_pos.y + self.size.y - CELL_SIZE)
+
+        if self.rotation == 270:
+            self.cell_corner_1 = Point(self.corner_pos.x - CLEARENCE_PX, self.corner_pos.y)
+            self.cell_corner_2 = Point(
+                self.corner_pos.x + self.size.x - CELL_SIZE, self.corner_pos.y + self.size.y + CLEARENCE_PX
+            )
 
     def draw(self, surface: pygame.Surface):
         image = load_piece_image(self.IMAGE_PATH, tuple(self.relative_size), self.rotation)
@@ -275,6 +324,7 @@ class FullLeft(Piece):
         self.set_end_point()
 
         self.calculate_size()
+        self.calculate_cell_corners()
         self.calculate_cells()
 
     def set_corner_pos(self):
@@ -308,15 +358,26 @@ class FullLeft(Piece):
     def calculate_size(self):
         self.size = Point(self.relative_size.x, self.relative_size.y)
 
-    def calculate_cells(self):
-        self.cells = set()
-        start_x = ((self.corner_pos.x + self.size.x // CELL_FIX) // CELL_SIZE) * CELL_SIZE
-        start_y = ((self.corner_pos.y + self.size.y // CELL_FIX) // CELL_SIZE) * CELL_SIZE
-        end_x = self.corner_pos.x + self.size.x
-        end_y = self.corner_pos.y + self.size.y
-        for x in range(start_x, end_x - CELL_SIZE, CELL_SIZE):
-            for y in range(start_y, end_y - CELL_SIZE, CELL_SIZE):
-                self.cells.add(Cell(x, y))
+    def calculate_cell_corners(self):
+        if self.rotation == 0:
+            self.cell_corner_1 = Point(self.corner_pos.x - CLEARENCE_PX, self.corner_pos.y + CELL_SIZE)
+            self.cell_corner_2 = Point(self.corner_pos.x + self.size.x, self.corner_pos.y + self.size.y + CLEARENCE_PX)
+
+        if self.rotation == 90:
+            self.cell_corner_1 = Point(self.corner_pos.x + CELL_SIZE, self.corner_pos.y)
+            self.cell_corner_2 = Point(
+                self.corner_pos.x + self.size.x + CLEARENCE_PX, self.corner_pos.y + self.size.y + CLEARENCE_PX
+            )
+
+        if self.rotation == 180:
+            self.cell_corner_1 = Point(self.corner_pos.x, self.corner_pos.y - CLEARENCE_PX)
+            self.cell_corner_2 = Point(
+                self.corner_pos.x + self.size.x + CLEARENCE_PX, self.corner_pos.y + self.size.y - CELL_SIZE
+            )
+
+        if self.rotation == 270:
+            self.cell_corner_1 = Point(self.corner_pos.x - CLEARENCE_PX, self.corner_pos.y - CLEARENCE_PX)
+            self.cell_corner_2 = Point(self.corner_pos.x + self.size.x - CELL_SIZE, self.corner_pos.y + self.size.y)
 
     def draw(self, surface: pygame.Surface):
         image = load_piece_image(self.IMAGE_PATH, tuple(self.relative_size), self.rotation)
@@ -397,7 +458,9 @@ def generate_track(first_piece: Piece, length: int) -> list[Piece] | None:
     # untried_types[i] = piece types not yet tried as the successor of pieces[i]
     untried_types = [random.sample(PIECE_TYPES, k=len(PIECE_TYPES))]
 
+    steps = 0
     while len(pieces) < length:
+        steps += 1
         if not untried_types[-1]:
             # dead end: every type failed after this piece, so remove it (backtrack)
             if len(pieces) == 1:
@@ -415,7 +478,7 @@ def generate_track(first_piece: Piece, length: int) -> list[Piece] | None:
             pieces.append(candidate)
             occupied_cells |= candidate.cells
             untried_types.append(random.sample(PIECE_TYPES, k=len(PIECE_TYPES)))
-
+    print(f"Generated track in {steps} steps")
     return pieces
 
 
