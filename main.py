@@ -9,6 +9,7 @@ SCALING_FACTOR = 0.15
 CELL_SIZE = 5
 PIECES_NUMBER = 60
 IMAGE_DIR = Path(__file__).parent / "data" / "pieces"
+SAVE_DIR = Path(__file__).parent / "data" / "scenes"
 CLEARENCE = 1
 
 
@@ -479,6 +480,8 @@ def main():
         pygame.display.flip()
         clock.tick(60)
 
+    save_scene(screen)
+
     pygame.quit()
 
 
@@ -492,6 +495,11 @@ def is_inside_screen(piece: Piece) -> bool:
         and right <= SCREEN_WIDTH - EDGE_MARGIN
         and bottom <= SCREEN_HEIGHT - EDGE_MARGIN
     )
+
+
+def save_scene(surface: pygame.Surface, filename: str | Path = SAVE_DIR / "scene.png") -> None:
+    """Save the current Pygame surface as a PNG image."""
+    pygame.image.save(surface, str(filename))
 
 
 def try_finish(last: Piece, occupied: set[Cell]) -> list[Piece] | None:
