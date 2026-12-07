@@ -8,7 +8,7 @@ import pygame
 SCALING_FACTOR = 0.15
 CELL_SIZE = 5
 PIECES_NUMBER = 60
-IMAGE_DIR = Path(__file__).parent / "basic"
+IMAGE_DIR = Path(__file__).parent / "data" / "pieces"
 CLEARENCE = 1
 
 
@@ -19,7 +19,7 @@ SCREEN_WIDTH = 1900
 SCREEN_HEIGHT = 1000
 EDGE_MARGIN = 50
 
-MAX_STEPS_ITERATION = 1000
+MAX_STEPS_ITERATION = 2000
 MAX_STEPS_TOTAL = 100000
 
 
@@ -413,7 +413,7 @@ class FullLeft(Piece):
         surface.blit(image, self.corner_pos)
 
 
-PIECE_WEIGHTS = {Straight: 12, FullLeft: 10, FullRight: 10, Intersection: 1, Chicane: 1}
+PIECE_WEIGHTS = {Straight: 12, FullLeft: 10, FullRight: 10, Chicane: 1}
 
 import ctypes
 import sys
@@ -495,7 +495,7 @@ def is_inside_screen(piece: Piece) -> bool:
 
 
 def try_finish(last: Piece, occupied: set[Cell]) -> list[Piece] | None:
-    """StartFinish + Straight after `last`, with room left for one more Straight (not added)."""
+    """Tries to place a finishing sequence of pieces"""
     occupied = set(occupied)
     chain: list[Piece] = []
     prev = last
@@ -510,8 +510,7 @@ def try_finish(last: Piece, occupied: set[Cell]) -> list[Piece] | None:
 
 
 def weighted_order() -> list[type[Piece]]:
-    """All piece types in random order, higher weight = more likely to be tried first.
-    Stored so that .pop() takes the next one to try (the end of the list is tried first)."""
+    """Picks a next track piece based on weights"""
     types = list(PIECE_WEIGHTS)
     weights = [PIECE_WEIGHTS[t] for t in types]
     order = []
@@ -543,9 +542,8 @@ def generate_track(first_piece: Piece, length: int) -> tuple[list[Piece] | None,
             untried_types[-1].clear()
 
         if not untried_types[-1]:
-            # dead end: every type failed after this piece, so remove it (backtrack)
             if len(pieces) == 1:
-                return None, steps  # even the first piece can't be extended
+                return None, steps
             untried_types.pop()
             removed = pieces.pop()
             occupied_cells -= removed.cells
